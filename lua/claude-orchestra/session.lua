@@ -185,6 +185,18 @@ function M.create(name, opts)
     if job then pcall(vim.api.nvim_chan_send, job, "\27\r") end
   end, { buffer = bufnr, silent = true })
 
+  -- Claude copies selections with OSC 52; put the text on the + register ourselves.
+  vim.api.nvim_create_autocmd("TermRequest", {
+    buffer = bufnr,
+    callback = function(ev)
+      local seq = type(ev.data) == "table" and ev.data.sequence or ev.data
+      local b64 = type(seq) == "string" and seq:match("^\27%]52;[^;]*;(.+)$")
+      if not b64 or b64 == "?" then return end
+      local ok, text = pcall(vim.base64.decode, b64)
+      if ok and text then vim.fn.setreg("+", text) end
+    end,
+  })
+
   local cur_win, prev_bufnr
   if use_tab() then
     cur_win = open_in_tab(bufnr)
@@ -207,7 +219,9 @@ function M.create(name, opts)
   table.insert(cmd, "--settings")
   table.insert(cmd, HOOK_SETTINGS)
   local job_id = vim.fn.termopen(cmd, {
-    env = { CLAUDE_ORCHESTRA_KEY = key, CLAUDE_ORCHESTRA_DIR = state_dir() },
+    -- Hide tmux from claude: under $TMUX it wraps OSC 52 in a tmux passthrough
+    -- envelope that nvim's terminal can't parse, leaking junk into the buffer.
+    env = { CLAUDE_ORCHESTRA_KEY = key, CLAUDE_ORCHESTRA_DIR = state_dir(), TMUX = "", TMUX_PANE = "" },
     on_exit = function()
       vim.schedule(function() M.kill(name, true) end)
     end,
