@@ -26,8 +26,8 @@ local function is_claude_buf(bufnr)
 end
 
 local function uuid()
-  local b = {}
-  for i = 1, 16 do b[i] = math.random(0, 255) end
+  -- Not math.random: it is unseeded, so every nvim would produce the same ids.
+  local b = { vim.uv.random(16):byte(1, 16) }
   b[7] = bit.bor(bit.band(b[7], 0x0f), 0x40)
   b[9] = bit.bor(bit.band(b[9], 0x3f), 0x80)
   local hex = ""
