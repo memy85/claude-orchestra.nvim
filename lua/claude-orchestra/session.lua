@@ -218,12 +218,19 @@ function M.create(name, opts)
   local key = uuid()
   table.insert(cmd, "--settings")
   table.insert(cmd, HOOK_SETTINGS)
+  local session
   local job_id = vim.fn.termopen(cmd, {
     -- Hide tmux from claude: under $TMUX it wraps OSC 52 in a tmux passthrough
     -- envelope that nvim's terminal can't parse, leaking junk into the buffer.
     env = { CLAUDE_ORCHESTRA_KEY = key, CLAUDE_ORCHESTRA_DIR = state_dir(), TMUX = "", TMUX_PANE = "" },
     on_exit = function()
-      vim.schedule(function() M.kill(name, true) end)
+      vim.schedule(function()
+        -- Look up the current name: the session may have been renamed, or
+        -- killed and its old name reused by a newer session.
+        if session and M._sessions[session.name] == session then
+          M.kill(session.name, true)
+        end
+      end)
     end,
   })
 
@@ -238,7 +245,7 @@ function M.create(name, opts)
     return nil
   end
 
-  local session = {
+  session = {
     name = name,
     bufnr = bufnr,
     job_id = job_id,
